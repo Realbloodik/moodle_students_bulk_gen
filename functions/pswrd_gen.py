@@ -1,39 +1,30 @@
-import config.pswrd_gen_local_api as cfg_local
-import config.pswrd_gen_web_api as cfg_web
-import requests
+import config.pswrd_gen as cfg
 import secrets
 import string
 
 
-# Local password generation function
-def generate_password_local():
-    specials = cfg_local.specials
-    alphabet = string.ascii_letters + string.digits + specials
+def generate_password():
+    if (
+        cfg.lowercase + cfg.uppercase + cfg.digits + cfg.special_chars
+        > cfg.length
+    ):
+        raise ValueError(
+            "ERROR: password length in config/pswrd_gen.py is less than "
+            "the total number of required characters!"
+        )
+
+    alphabet = [
+        c for c in string.ascii_letters + string.digits + cfg.specials
+        if c not in cfg.exclude_chars
+    ]
 
     while True:
-        password = "".join(
-            secrets.choice(alphabet) for i in range(cfg_local.length))
+        password = "".join(secrets.choice(alphabet) for _ in range(cfg.length))
         if (
-            sum(c.islower() for c in password) >= cfg_local.lowercase
-            and sum(c.isupper() for c in password) >= cfg_local.uppercase
-            and sum(c.isdigit() for c in password) >= cfg_local.digits
-            and sum(c in specials for c in password) == cfg_local.special_chars
-            and all(c not in cfg_local.exclude_chars for c in password)
-            and password[0] not in specials
+            sum(c.islower() for c in password) >= cfg.lowercase
+            and sum(c.isupper() for c in password) >= cfg.uppercase
+            and sum(c.isdigit() for c in password) >= cfg.digits
+            and sum(c in cfg.specials for c in password) == cfg.special_chars
+            and password[0] not in cfg.specials
         ):
             return password
-
-
-# Web API password generation function
-def generate_password_web_api():
-    response = requests.get(
-        cfg_web.api_gen_url,
-        headers={'X-Api-Key': cfg_web.PASSWORD_GEN_WEB_API_TOKEN}
-    )
-    if response.status_code == requests.codes.ok:
-        pass_result = response.json()
-
-        return pass_result["random_password"]
-    else:
-        print("ERROR:", response.status_code, response.text)
-        exit(1)

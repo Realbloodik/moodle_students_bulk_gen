@@ -8,7 +8,7 @@ What this program does:
 
 2. To create Moodle login - transliterates full name to english language (locally, according to the [Resolution of the Cabinet of Ministers of Ukraine No. 55 of 27.01.2010](https://zakon.rada.gov.ua/laws/show/55-2010-%D0%BF)) and makes login from initials and last name;
 
-3. Generates password using Web API (API Ninjas with profile API key) or local password generator;
+3. Generates password (length and other settings are in `config/pswrd_gen.py`);
 
 4. Writes full name in ukrainian language, adds email address and cohort for current user from input .csv file;
 
@@ -48,5 +48,5 @@ External libraries used:
 
 ## Usage
 The program runs from CLI, typical usage is:</br>
-`python moodle_bulk_gen.py -i <input_file.csv> -o <output_file.csv> -l (optional) -m (optional)`</br>
-`-l` - use local password generator, `-m` - use Moodle REST API.
+`python moodle_bulk_gen.py -i <input_file.csv> -o <output_file.csv> -m (optional)`</br>
+`-m` - use Moodle REST API.

@@ -1,7 +1,7 @@
-# Local password generator settings
+# Password generator settings
 length = 12
 specials = "!#$%^&*=?"
-exclude_chars = "lI"
+exclude_chars = "lIO"
 lowercase = 4
 uppercase = 2
 digits = 2

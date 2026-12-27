@@ -1,5 +1,4 @@
 import argparse
-import config.pswrd_gen_web_api as cfg_pswrd_web_api
 import config.settings as cfg
 import csv
 import functions.api as api
@@ -35,12 +34,6 @@ def main():
         type=str,
     )
     parser.add_argument(
-        "-l",
-        "--local_api",
-        action="store_true",
-        help="Use local password generator instead of Web API",
-    )
-    parser.add_argument(
         "-m",
         "--moodle_rest",
         action="store_true",
@@ -69,18 +62,12 @@ def main():
     )
     misc.print_separator()
 
-    # Start a requests session for API calls
-    session = requests.session()
-
-    # APIs status check
+    # Moodle API status check
     if args.moodle_rest:
+        session = requests.session()
         api.api_status_check(
             session, cfg.MOODLE_URL, "Moodle")
         cfg.check_for_moodle_api_token()
-    if not args.local_api:
-        api.api_status_check(
-            session, cfg_pswrd_web_api.api_url, "Generate Password Web")
-        cfg_pswrd_web_api.check_for_pswrd_gen_web_api_token()
 
     # Check if the names JSON file exists and load names from it
     names.check_json_file_exists()
@@ -169,12 +156,8 @@ def main():
                 f"Please check the username: {username}"
             )
 
-        if args.local_api:
-            # Local password generation
-            password = pswrd_gen.generate_password_local()
-        else:
-            # Web API password generation
-            password = pswrd_gen.generate_password_web_api()
+        # Generate password
+        password = pswrd_gen.generate_password()
 
         # Add to the main output for Moodle bulk upload
         students.append(
