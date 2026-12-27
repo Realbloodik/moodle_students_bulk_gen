@@ -134,6 +134,7 @@ def main():
     duplicates_csv_Writer.writeheader()
 
     cohorts_temp = []
+    checked_cohorts = {}
     processed_users = []
     processed_rows = 0
 
@@ -141,7 +142,17 @@ def main():
         processed_rows += 1
 
         # Read and clean the cohort field from the input CSV
-        cohort = row["cohort"].strip()
+        cohort = misc.clean_text(row["cohort"])
+
+        # Check that the cohort is written in Ukrainian. The answer is
+        # remembered, so it is asked only once for each cohort
+        if cohort:
+            if cohort not in checked_cohorts:
+                checked_cohorts[cohort] = misc.validate_text(
+                    cohort, "cohort", cfg.cohort_allowed_symbols,
+                    f"{row['name']}, {row['cohort']}")
+            cohort = checked_cohorts[cohort]
+
         if cohort and cohort not in cohorts_temp:
             if (
                 not args.moodle_rest
@@ -170,6 +181,16 @@ def main():
         # from the name field of the input CSV file
         lastname_ukr, firstname_ukr, patronymic_ukr = misc.split_name(
             row["name"].strip())
+
+        # Check that each part of the name is written in Ukrainian
+        lastname_ukr = misc.validate_text(
+            lastname_ukr, "last name", cfg.name_allowed_symbols, row["name"])
+        firstname_ukr = misc.validate_text(
+            firstname_ukr, "first name", cfg.name_allowed_symbols, row["name"])
+        if patronymic_ukr:
+            patronymic_ukr = misc.validate_text(
+                patronymic_ukr, "patronymic", cfg.name_allowed_symbols,
+                row["name"])
 
         # Transliterate name in Ukrainian to English
         lastname_eng = translit.transliterate(lastname_ukr)

@@ -16,6 +16,10 @@ NAMES_JSON_FILE = "config/names.json"
 # Enable additional hex characters in usernames (e.g., for duplicate usernames)
 enable_hex_characters = True
 
+# Characters allowed in names and cohorts in addition to Ukrainian letters
+name_allowed_symbols = "'-"
+cohort_allowed_symbols = "0123456789-"
+
 # .csv fieldnames
 students_fieldnames = [
     "username",

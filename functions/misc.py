@@ -6,6 +6,10 @@ import csv
 import random
 import re
 import string
+import unicodedata
+
+
+UKRAINIAN_LETTERS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
 
 
 def file_empty(file):
@@ -43,17 +47,27 @@ def generate_username(lastname, firstname, patronymic):
     return username
 
 
-def normalize_name(full_name):
-    for symbol in ["`", "ʼ", "’", "‘"]:
-        full_name = full_name.replace(symbol, "'")
+def clean_text(text):
+    # Join letters like "й" stored as two characters, remove invisible ones
+    text = unicodedata.normalize("NFC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
 
-    text = re.sub(r'[\(\[\{].*?[\)\]\}]', '', full_name)
-    text = re.sub(r"[^\w\s'-]", '', text, flags=re.UNICODE)
-    text = re.sub(r'\d+', '', text)
-    text = re.sub(r'\s+', ' ', text)
+    return text.strip()
+
+
+def normalize_name(full_name):
+    text = clean_text(full_name)
+    for symbol in ["`", "ʼ", "’", "‘"]:
+        text = text.replace(symbol, "'")
+
+    text = re.sub(r'[\(\[\{].*?[\)\]\}]', '', text)
     text = re.sub(r'-+', '-', text)
 
-    return text.strip(" -")
+    # Remove punctuation around the words and "words" without any letters.
+    # Everything else is left for the validate_text() check
+    words = [word.strip(string.punctuation) for word in text.split()]
+
+    return " ".join(w for w in words if any(c.isalpha() for c in w))
 
 
 def print_separator():
@@ -86,21 +100,56 @@ def _check_email(email):
     return normalized
 
 
-def _ask_override(email):
+def _ask_override(value, value_type="address"):
     while True:
         choice = input(
-            "[R]etry with a new address / [O]verride and use it anyway? "
+            f"[R]etry with a new {value_type} / "
+            "[O]verride and use it anyway? "
         ).strip().lower()
         if choice in ("r", "retry", ""):
             return False
         if choice in ("o", "override"):
             confirm = input(
-                f"Use '{email}' even though it failed validation? (yes/no): "
+                f"Use '{value}' even though it failed validation? (yes/no): "
             ).strip().lower()
             if confirm in ("y", "yes"):
                 return True
         else:
             print("Please enter R or O.")
+
+
+def _find_wrong_characters(text, allowed_symbols):
+    allowed = UKRAINIAN_LETTERS + UKRAINIAN_LETTERS.upper() + allowed_symbols
+
+    # dict.fromkeys() removes repeated characters and keeps their order
+    return list(dict.fromkeys(c for c in text if c not in allowed))
+
+
+def validate_text(text, text_type, allowed_symbols, source):
+    while True:
+        wrong_characters = _find_wrong_characters(text, allowed_symbols)
+        if text and not wrong_characters:
+            return text
+
+        print_separator()
+        print(f"ERROR - Invalid {text_type}: {text}")
+        print(f"Found in: {source}")
+        if not text:
+            print("Details: the value is empty")
+        for char in wrong_characters:
+            print(
+                f"Details: '{char}' is not allowed "
+                f"({unicodedata.name(char, 'UNKNOWN CHARACTER')})"
+            )
+        print_separator()
+
+        if text and _ask_override(text, text_type):
+            return text
+
+        text = clean_text(input(f"Please input a valid {text_type}: "))
+        if "'" in allowed_symbols:
+            text = re.sub("[`ʼ’‘]", "'", text)
+        print_separator()
 
 
 def validate_email_address(email):

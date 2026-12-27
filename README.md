@@ -18,6 +18,8 @@ What this program does:
 
 7. Generates a fourth .csv file with all duplicate users if any are present, so that users can be added manually later.
 
+Names and cohorts are checked letter by letter. If there is anything except Ukrainian letters (for example, a Latin "i"), the program shows the wrong characters and asks to input the correct word or to use it as is. Apostrophes and hyphens are also allowed in names, digits and hyphens - in cohorts (see `config/settings.py`).
+
 ## Examples
 
 Input .csv needs only three headers - name,email,cohort
