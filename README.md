@@ -6,7 +6,7 @@ The program was created specifically for my work tasks, taking into account the 
 What this program does:
 1. Takes .csv file with last name, first name, patronymic in ukrainian language, email address and cohort;
 
-2. To create Moodle login - transliterates full name to english language and makes login from initials and last name;
+2. To create Moodle login - transliterates full name to english language (locally, according to the [Resolution of the Cabinet of Ministers of Ukraine No. 55 of 27.01.2010](https://zakon.rada.gov.ua/laws/show/55-2010-%D0%BF)) and makes login from initials and last name;
 
 3. Generates password using Web API (API Ninjas with profile API key) or local password generator;
 
@@ -41,7 +41,6 @@ Third .csv output will look like this. This file is just to load new cohorts to 
 
 The program was created and tested on Python 3.10  
 External libraries used:
-- [beautifulsoup4](https://pypi.org/project/beautifulsoup4/)
 - [requests](https://pypi.org/project/requests/)
 - [dotenv](https://pypi.org/project/python-dotenv/)
 

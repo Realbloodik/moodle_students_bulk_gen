@@ -8,6 +8,7 @@ import functions.misc as misc
 import functions.moodle as moodle
 import functions.names as names
 import functions.pswrd_gen as pswrd_gen
+import functions.transliteration as translit
 import os
 import requests
 
@@ -72,8 +73,6 @@ def main():
     session = requests.session()
 
     # APIs status check
-    api.api_status_check(
-        session, cfg.transliterate_url, "Transliterate")
     if args.moodle_rest:
         api.api_status_check(
             session, cfg.MOODLE_URL, "Moodle")
@@ -172,14 +171,19 @@ def main():
         lastname_ukr, firstname_ukr, patronymic_ukr = misc.split_name(
             row["name"].strip())
 
-        # Transliterate name in Ukrainian to English using
-        # the transliteration API
-        lastname_eng, firstname_eng, patronymic_eng = api.transliterate_name(
-            lastname_ukr, firstname_ukr, patronymic_ukr)
+        # Transliterate name in Ukrainian to English
+        lastname_eng = translit.transliterate(lastname_ukr)
+        firstname_eng = translit.transliterate(firstname_ukr)
+        patronymic_eng = translit.transliterate(patronymic_ukr)
 
         # Generate username based on the transliterated name
         username = misc.generate_username(
             lastname_eng, firstname_eng, patronymic_eng)
+        if not username.isascii():
+            print(
+                f"WARNING - Non-Ukrainian letters in name: {row['name']}. "
+                f"Please check the username: {username}"
+            )
 
         # If not a duplicate, write to the list of processed users
         processed_users.append(
