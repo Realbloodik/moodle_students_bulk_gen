@@ -88,57 +88,20 @@ def main():
 
     misc.print_separator()
 
-    # Create and open files for writing
-    files = []
-    filenames = []
+    # Read the input file
+    with open(args.input, newline="", encoding="utf-8") as input_csv:
+        input_rows = list(csv.DictReader(input_csv))
 
-    input_csv = open(
-        args.input, newline="", encoding="utf-8")
-    filenames.append(args.input)
-    files.append(input_csv)
-    input_Reader = csv.DictReader(input_csv)
-
-    output_csv = open(
-        args.output, "w", newline="", encoding="utf-8")
-    filenames.append(args.output)
-    files.append(output_csv)
-    outputWriter = csv.DictWriter(
-        output_csv, fieldnames=cfg.students_fieldnames)
-    outputWriter.writeheader()
-
-    email_csv_name = str(args.output).replace(".csv", "_email.csv")
-    filenames.append(email_csv_name)
-    output_email_csv = open(
-        email_csv_name, "w", newline="", encoding="utf-8")
-    files.append(output_email_csv)
-    output_email_Writer = csv.DictWriter(
-        output_email_csv, fieldnames=cfg.email_fieldnames, delimiter=",")
-    output_email_Writer.writeheader()
-
-    cohorts_csv_name = str(args.output).replace(".csv", "_cohorts.csv")
-    filenames.append(cohorts_csv_name)
-    output_cohorts_csv = open(
-        cohorts_csv_name, "w", newline="", encoding="utf-8")
-    files.append(output_cohorts_csv)
-    output_cohorts_Writer = csv.DictWriter(
-        output_cohorts_csv, fieldnames=cfg.cohort_fieldnames, delimiter=",")
-    output_cohorts_Writer.writeheader()
-
-    duplicates_csv_name = str(args.output).replace(".csv", "_duplicates.csv")
-    filenames.append(duplicates_csv_name)
-    duplicates_csv = open(
-        duplicates_csv_name, "w", newline="", encoding="utf-8")
-    files.append(duplicates_csv)
-    duplicates_csv_Writer = csv.DictWriter(
-        duplicates_csv, fieldnames=cfg.duplicates_fieldnames, delimiter=",")
-    duplicates_csv_Writer.writeheader()
+    # Rows for the output files
+    students = []
+    emails = []
+    duplicate_users = []
 
     cohorts_temp = []
     checked_cohorts = {}
-    processed_users = []
     processed_rows = 0
 
-    for row in input_Reader:
+    for row in input_rows:
         processed_rows += 1
 
         # Read and clean the cohort field from the input CSV
@@ -163,11 +126,11 @@ def main():
         # Check E-Mail validity and normalize it
         email = misc.validate_email_address(row["email"].strip())
 
-        # Check if the email already exists in the processed users list
+        # Check if the email already exists in the students list
         duplicate_found, duplicate_username = duplicates.check_for_duplicate(
-            email, processed_users, args.moodle_rest)
+            email, students, args.moodle_rest)
         if duplicate_found:
-            duplicates_csv_Writer.writerow(
+            duplicate_users.append(
                 {
                     "username": duplicate_username,
                     "email": email,
@@ -206,17 +169,6 @@ def main():
                 f"Please check the username: {username}"
             )
 
-        # If not a duplicate, write to the list of processed users
-        processed_users.append(
-            {
-                "lastname": lastname_ukr,
-                "firstname": firstname_ukr + " " + patronymic_ukr,
-                "username": username,
-                "email": email,
-                "cohort1": cohort,
-            }
-        )
-
         if args.local_api:
             # Local password generation
             password = pswrd_gen.generate_password_local()
@@ -224,8 +176,8 @@ def main():
             # Web API password generation
             password = pswrd_gen.generate_password_web_api()
 
-        # Write to main output file for Moodle bulk upload
-        outputWriter.writerow(
+        # Add to the main output for Moodle bulk upload
+        students.append(
             {
                 "username": username,
                 "password": password,
@@ -241,8 +193,8 @@ def main():
         # Select correct salutation for email based on the first name
         salutation = names.select_salutation(firstname_ukr)
 
-        # Write to email output file for sending emails to students
-        output_email_Writer.writerow(
+        # Add to the email output for sending emails to students
+        emails.append(
             {
                 "email": email,
                 "salutation": salutation,
@@ -256,31 +208,24 @@ def main():
 
     misc.print_separator()
 
-    # Write unique cohorts list to the output cohorts file
+    # Prepare unique cohorts list for the output cohorts file
+    cohorts = [
+        {"name": cohort, "idnumber": cohort, "description": ""}
+        for cohort in cohorts_temp
+    ]
     for cohort in cohorts_temp:
-        output_cohorts_Writer.writerow(
-            {"name": cohort, "idnumber": cohort, "description": ""}
-        )
         print(f"{cohort} - cohort record added")
 
     if not cohorts_temp:
         print("No new cohorts were added")
 
-    # Close all opened files
-    for file in files:
-        file.close()
-
-    # Remove files if empty
-    for file in filenames:
-        if misc.file_empty(file):
-            try:
-                if os.path.exists(file):
-                    misc.print_separator()
-                    os.remove(file)
-                    print(f"{file} file was empty and is now deleted")
-            except Exception as e:
-                print(f"Error removing '{file}':", e)
-                exit(1)
+    # Write all output files
+    base = os.path.splitext(args.output)[0]
+    misc.write_csv(args.output, cfg.students_fieldnames, students)
+    misc.write_csv(f"{base}_email.csv", cfg.email_fieldnames, emails)
+    misc.write_csv(f"{base}_cohorts.csv", cfg.cohort_fieldnames, cohorts)
+    misc.write_csv(
+        f"{base}_duplicates.csv", cfg.duplicates_fieldnames, duplicate_users)
 
     misc.print_separator()
     print("Done!")

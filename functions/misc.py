@@ -3,6 +3,7 @@ from email_validator import (
 )
 import config.settings as cfg
 import csv
+import os
 import random
 import re
 import string
@@ -12,19 +13,24 @@ import unicodedata
 UKRAINIAN_LETTERS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
 
 
-def file_empty(file):
-    try:
-        with open(file, "r", newline="", encoding="utf-8") as csvfile:
-            reader = csv.reader(csvfile)
-            next(reader, None)
-            has_second_row = next(reader, None)
-            return has_second_row is None
+def write_csv(path, fieldnames, rows):
+    while True:
+        try:
+            if rows:
+                with open(path, "w", newline="", encoding="utf-8") as file:
+                    writer = csv.DictWriter(file, fieldnames=fieldnames)
+                    writer.writeheader()
+                    writer.writerows(rows)
+            elif os.path.exists(path):
+                # Nothing to write, remove the file from the previous run
+                os.remove(path)
+            return
 
-    except FileNotFoundError:
-        return True
-    except Exception as e:
-        print(f"ERROR while checking '{file}':", e)
-        exit(1)
+        except OSError as e:
+            # For example, the file is opened in Excel
+            print_separator()
+            print(f"ERROR - Can't write '{path}': {e}")
+            input("Fix the problem and press Enter to try again: ")
 
 
 def generate_username(lastname, firstname, patronymic):
