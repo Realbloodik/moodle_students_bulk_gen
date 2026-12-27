@@ -3,7 +3,7 @@ import functions.moodle as moodle
 
 def check_for_duplicate(email, dicts_list, moodle_rest):
     for user_dict in dicts_list:
-        if user_dict.get("email") == email:
+        if user_dict["email"].lower() == email.lower():
             return True, user_dict.get("username", True)
 
     if moodle_rest:

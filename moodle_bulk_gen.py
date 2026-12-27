@@ -1,6 +1,6 @@
 import argparse
 import config.settings as cfg
-import csv
+import functions.answers as answers
 import functions.api as api
 import functions.duplicates as duplicates
 import functions.misc as misc
@@ -55,6 +55,9 @@ def main():
             args.output).lower():
         parser.error("Input and output files must be different.")
 
+    if not os.path.isdir(os.path.dirname(os.path.abspath(args.output))):
+        parser.error("The folder for the output file does not exist.")
+
     misc.print_separator()
     print(
         "A program for generating Moodle user accounts information "
@@ -64,10 +67,11 @@ def main():
 
     # Moodle API status check
     if args.moodle_rest:
+        cfg.check_moodle_settings()
         session = requests.session()
         api.api_status_check(
             session, cfg.MOODLE_URL, "Moodle")
-        cfg.check_for_moodle_api_token()
+        moodle.check_api_access()
 
     # Check if the names JSON file exists and load names from it
     names.check_json_file_exists()
@@ -76,8 +80,11 @@ def main():
     misc.print_separator()
 
     # Read the input file
-    with open(args.input, newline="", encoding="utf-8") as input_csv:
-        input_rows = list(csv.DictReader(input_csv))
+    input_rows = misc.read_csv(args.input)
+
+    # Load answers saved by the interrupted run
+    base = os.path.splitext(args.output)[0]
+    answers.load(f"{base}_answers.json")
 
     # Rows for the output files
     students = []
@@ -85,11 +92,14 @@ def main():
     duplicate_users = []
 
     cohorts_temp = []
-    checked_cohorts = {}
+    usernames = set()
     processed_rows = 0
 
     for row in input_rows:
         processed_rows += 1
+
+        # Original data of the student for questions and saved answers
+        student = f"{row['name']}, {row['email']}"
 
         # Read and clean the cohort field from the input CSV
         cohort = misc.clean_text(row["cohort"])
@@ -97,11 +107,9 @@ def main():
         # Check that the cohort is written in Ukrainian. The answer is
         # remembered, so it is asked only once for each cohort
         if cohort:
-            if cohort not in checked_cohorts:
-                checked_cohorts[cohort] = misc.validate_text(
-                    cohort, "cohort", cfg.cohort_allowed_symbols,
-                    f"{row['name']}, {row['cohort']}")
-            cohort = checked_cohorts[cohort]
+            cohort = misc.validate_text(
+                cohort, "cohort", cfg.cohort_allowed_symbols,
+                f"{student}, {row['cohort']}")
 
         if cohort and cohort not in cohorts_temp:
             if (
@@ -111,7 +119,8 @@ def main():
                 cohorts_temp.append(cohort)
 
         # Check E-Mail validity and normalize it
-        email = misc.validate_email_address(row["email"].strip())
+        email = misc.validate_email_address(
+            row["email"].strip(), student)
 
         # Check if the email already exists in the students list
         duplicate_found, duplicate_username = duplicates.check_for_duplicate(
@@ -134,13 +143,24 @@ def main():
 
         # Check that each part of the name is written in Ukrainian
         lastname_ukr = misc.validate_text(
-            lastname_ukr, "last name", cfg.name_allowed_symbols, row["name"])
+            lastname_ukr, "last name", cfg.name_allowed_symbols,
+            student, student)
         firstname_ukr = misc.validate_text(
-            firstname_ukr, "first name", cfg.name_allowed_symbols, row["name"])
+            firstname_ukr, "first name", cfg.name_allowed_symbols,
+            student, student)
         if patronymic_ukr:
             patronymic_ukr = misc.validate_text(
-                patronymic_ukr, "patronymic", cfg.name_allowed_symbols,
-                row["name"])
+                patronymic_ukr, "patronymic", cfg.name_allowed_symbols + " ",
+                student, student)
+
+        if " " in patronymic_ukr:
+            print(
+                f"WARNING - More than 3 words in name: {row['name']}. "
+                f"Patronymic is: {patronymic_ukr}"
+            )
+
+        # First name and patronymic go to the same column
+        full_firstname = f"{firstname_ukr} {patronymic_ukr}".strip()
 
         # Transliterate name in Ukrainian to English
         lastname_eng = translit.transliterate(lastname_ukr)
@@ -149,7 +169,8 @@ def main():
 
         # Generate username based on the transliterated name
         username = misc.generate_username(
-            lastname_eng, firstname_eng, patronymic_eng)
+            lastname_eng, firstname_eng, patronymic_eng, usernames)
+        usernames.add(username)
         if not username.isascii():
             print(
                 f"WARNING - Non-Ukrainian letters in name: {row['name']}. "
@@ -165,7 +186,7 @@ def main():
                 "username": username,
                 "password": password,
                 "lastname": lastname_ukr,
-                "firstname": firstname_ukr + " " + patronymic_ukr,
+                "firstname": full_firstname,
                 "email": email,
                 "lang": "UK",
                 "cohort1": cohort,
@@ -182,7 +203,7 @@ def main():
                 "email": email,
                 "salutation": salutation,
                 "lastname": lastname_ukr,
-                "firstname": firstname_ukr + " " + patronymic_ukr,
+                "firstname": full_firstname,
                 "username": username,
                 "password": password,
             }
@@ -203,12 +224,14 @@ def main():
         print("No new cohorts were added")
 
     # Write all output files
-    base = os.path.splitext(args.output)[0]
     misc.write_csv(args.output, cfg.students_fieldnames, students)
     misc.write_csv(f"{base}_email.csv", cfg.email_fieldnames, emails)
     misc.write_csv(f"{base}_cohorts.csv", cfg.cohort_fieldnames, cohorts)
     misc.write_csv(
         f"{base}_duplicates.csv", cfg.duplicates_fieldnames, duplicate_users)
+
+    # All files are written, saved answers are not needed anymore
+    answers.delete()
 
     misc.print_separator()
     print("Done!")
@@ -217,4 +240,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nStopped. Your answers are saved, run the same command "
+              "to continue.")
+        exit(1)

@@ -10,8 +10,11 @@ MOODLE_URL = os.getenv("MOODLE_URL")
 MOODLE_REST_URL = os.getenv("MOODLE_REST_URL")
 MOODLE_API_TOKEN = os.getenv("MOODLE_API_TOKEN")
 
+# Timeout for requests to Moodle, in seconds
+request_timeout = 30
+
 # Path to the JSON file containing names
-NAMES_JSON_FILE = "config/names.json"
+NAMES_JSON_FILE = os.path.join(os.path.dirname(__file__), "names.json")
 
 # Enable additional hex characters in usernames (e.g., for duplicate usernames)
 enable_hex_characters = True
@@ -21,6 +24,7 @@ name_allowed_symbols = "'-"
 cohort_allowed_symbols = "0123456789-"
 
 # .csv fieldnames
+input_fieldnames = ["name", "email", "cohort"]
 students_fieldnames = [
     "username",
     "password",
@@ -50,9 +54,9 @@ duplicates_fieldnames = [
 ]
 
 
-def check_for_moodle_api_token():
-    if not MOODLE_API_TOKEN:
-        raise ValueError(
-            "ERROR: --moodle_rest is on, but MOODLE_API_TOKEN"
-            "is not found in .env file!"
-        )
+def check_moodle_settings():
+    for name in ["MOODLE_URL", "MOODLE_REST_URL", "MOODLE_API_TOKEN"]:
+        if not globals()[name]:
+            print(f"ERROR: --moodle_rest is on, but {name} "
+                  "is not found in .env file!")
+            exit(1)

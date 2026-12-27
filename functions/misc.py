@@ -3,6 +3,7 @@ from email_validator import (
 )
 import config.settings as cfg
 import csv
+import functions.answers as answers
 import os
 import random
 import re
@@ -11,6 +12,39 @@ import unicodedata
 
 
 UKRAINIAN_LETTERS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
+
+
+def read_csv(path):
+    try:
+        # "utf-8-sig" also reads files with BOM, for example from Excel
+        with open(path, newline="", encoding="utf-8-sig") as file:
+            delimiter = ";" if ";" in file.readline() else ","
+            file.seek(0)
+            reader = csv.DictReader(file, delimiter=delimiter, restval="")
+            reader.fieldnames = [
+                name.strip().lower() for name in reader.fieldnames or []
+            ]
+            rows = list(reader)
+    except UnicodeDecodeError:
+        print(f"ERROR - '{path}' is not in UTF-8. "
+              "In Excel save it as 'CSV UTF-8'.")
+        exit(1)
+    except OSError as e:
+        print(f"ERROR - Can't read '{path}': {e}")
+        exit(1)
+
+    for name in cfg.input_fieldnames:
+        if name not in reader.fieldnames:
+            print(f"ERROR - Column '{name}' is not found in '{path}'.")
+            print(f"Required columns: {', '.join(cfg.input_fieldnames)}")
+            print(f"Found columns: {', '.join(reader.fieldnames)}")
+            exit(1)
+
+    # Skip empty rows, Excel can add them to the end of the file
+    return [
+        row for row in rows
+        if any(row[name].strip() for name in cfg.input_fieldnames)
+    ]
 
 
 def write_csv(path, fieldnames, rows):
@@ -33,9 +67,9 @@ def write_csv(path, fieldnames, rows):
             input("Fix the problem and press Enter to try again: ")
 
 
-def generate_username(lastname, firstname, patronymic):
+def generate_username(lastname, firstname, patronymic, used_usernames):
     if patronymic:
-        username = (
+        base = (
             firstname.lower()[0:1]
             + "."
             + patronymic.lower()[0:1]
@@ -43,12 +77,17 @@ def generate_username(lastname, firstname, patronymic):
             + lastname.lower()
         )
     else:
-        username = firstname.lower()[0:1] + "." + lastname.lower()
+        base = firstname.lower()[0:1] + "." + lastname.lower()
 
-    if cfg.enable_hex_characters:
+    username = base
+    # Hex characters are always added if the username is already used
+    while (
+        username in used_usernames
+        or (cfg.enable_hex_characters and username == base)
+    ):
         hex_characters = string.hexdigits.lower()
         random_hex = "".join(random.choice(hex_characters) for _ in range(4))
-        username += "_" + random_hex
+        username = base + "_" + random_hex
 
     return username
 
@@ -81,11 +120,12 @@ def print_separator():
 
 
 def split_name(full_name):
-    items = normalize_name(full_name).split()[:3]
+    items = normalize_name(full_name).split()
 
     lastname = items[0] if len(items) > 0 else ""
     firstname = items[1] if len(items) > 1 else ""
-    patronymic = items[2] if len(items) == 3 else ""
+    # The patronymic can have several words, for example "Гусейн огли"
+    patronymic = " ".join(items[2:])
 
     return lastname, firstname, patronymic
 
@@ -131,7 +171,21 @@ def _find_wrong_characters(text, allowed_symbols):
     return list(dict.fromkeys(c for c in text if c not in allowed))
 
 
-def validate_text(text, text_type, allowed_symbols, source):
+def validate_text(text, text_type, allowed_symbols, source, person=""):
+    if text and not _find_wrong_characters(text, allowed_symbols):
+        return text
+
+    # "person" is empty if the answer is the same for all students
+    key = f"{text_type} | {person} | {text}"
+    answer = answers.get(key)
+    if answer is None:
+        answer = _ask_text(text, text_type, allowed_symbols, source)
+        answers.save(key, answer)
+
+    return answer
+
+
+def _ask_text(text, text_type, allowed_symbols, source):
     while True:
         wrong_characters = _find_wrong_characters(text, allowed_symbols)
         if text and not wrong_characters:
@@ -158,12 +212,24 @@ def validate_text(text, text_type, allowed_symbols, source):
         print_separator()
 
 
-def validate_email_address(email):
+def validate_email_address(email, person):
+    key = f"email | {person} | {email}"
+    answer = answers.get(key)
+    if answer is None:
+        answer, asked = _ask_email(email)
+        if asked:
+            answers.save(key, answer)
+
+    return answer
+
+
+def _ask_email(email):
     given_email = email.strip()
+    asked = False
 
     while True:
         try:
-            return _check_email(given_email)
+            return _check_email(given_email), asked
 
         except EmailUndeliverableError as e:
             print_separator()
@@ -177,7 +243,7 @@ def validate_email_address(email):
             if _ask_override(given_email):
                 return validate_email(
                     given_email, check_deliverability=False
-                ).normalized
+                ).normalized, True
 
         except EmailNotValidError as e:
             print_separator()
@@ -186,8 +252,9 @@ def validate_email_address(email):
             print_separator()
 
             if _ask_override(given_email):
-                return given_email
+                return given_email, True
 
+        asked = True
         given_email = input("Please input a valid E-Mail address: ").strip()
         print("Validating the provided E-Mail address...")
         print_separator()

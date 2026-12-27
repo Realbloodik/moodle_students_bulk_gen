@@ -1,5 +1,7 @@
-Студенти.lnk
+*.lnk
 *.pyc
 *.code-workspace
 *.env
 *.csv
+*_answers.json
+*_answers.json.tmp
